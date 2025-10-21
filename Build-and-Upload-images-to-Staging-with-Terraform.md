@@ -165,3 +165,32 @@
     terraform destroy -target=google_compute_firewall.mongodb -var-file=staging.tfvars -auto-approve
     terraform destroy -target=google_compute_network.vpc -var-file=staging.tfvars -auto-approve
     terraform destroy -var-file=staging.tfvars -auto-approve
+
+*If VPC cleanup fails, remove it manually.*
+
+    # List all VPC peering connections
+    gcloud compute networks peerings list \
+    --network=ecommerce-platform-vpc \
+    --project=ecommerce-platform-475712
+
+    # Delete the service networking peering connection
+    gcloud compute networks peerings delete servicenetworking-googleapis-com \
+    --network=ecommerce-platform-vpc \
+    --project=ecommerce-platform-475712
+
+    # Verify it's gone
+    gcloud compute networks peerings list \
+    --network=ecommerce-platform-vpc \
+    --project=ecommerce-platform-475712
+
+    # Remove from Terraform state to avoid conflicts
+    terraform state rm google_service_networking_connection.private_vpc_connection
+
+    # Now continue destroying other resources
+    terraform destroy \
+      -target=google_compute_global_address.private_ip_address \
+      -var-file=staging.tfvars \
+      -auto-approve
+
+    # Destroy remaining resources
+    terraform destroy -var-file=staging.tfvars -auto-approve
