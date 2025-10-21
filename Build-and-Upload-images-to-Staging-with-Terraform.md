@@ -57,6 +57,29 @@
 
 *Note: The apply process will take 15-30 minutes as it creates GKE cluster, Cloud SQL PostgreSQL instance, MongoDB VM instance, Redis cache, VPC and networking components and Kubernetes deployments.*
 
+**Alternatively, this can be applied in Stages**
+*Apply in this order to avoid dependency issues:
+
+    * Network resources first
+    * GKE cluster
+    * Database resources
+    * Kubernetes deployments last*
+
+    # Network first
+    terraform apply -target=module.network -var-file=staging.tfvars
+
+    # GKE cluster
+    terraform apply -target=google_container_cluster.primary -var-file=staging.tfvars
+    terraform apply -target=google_container_node_pool.primary_nodes -var-file=staging.tfvars
+
+    # Databases
+    terraform apply -target=google_sql_database_instance.postgres -var-file=staging.tfvars
+    terraform apply -target=google_redis_instance.cache -var-file=staging.tfvars
+    terraform apply -target=google_compute_instance.mongodb -var-file=staging.tfvars
+
+    # Finally apply everything else
+    terraform apply -var-file=staging.tfvars
+
 **7. Configure kubectl to Access the GKE Cluster**
 
     # Get cluster credentials
@@ -74,6 +97,12 @@
 
     # Check deployments
     kubectl get deployments -n ecommerce-platform
+
+*If services are not found, use these commands to deploy*
+
+    kubectl apply -f ../k8s/order-service.yaml
+    kubectl apply -f ../k8s/inventory-service.yaml
+    kubectl apply -f ../k8s/delivery-service.yaml
 
 **9. Initialize Database Schemas**
 
@@ -114,9 +143,25 @@
     kubectl logs -n ecommerce-platform -l app=delivery-service --tail=100 -f
     kubectl logs -n ecommerce-platform -l app=inventory-service --tail=100 -f
 
+
 ## Cleanup
 *Once testing is done destroy all resources which were created*
 
     # Destroy all resources to avoid costs
     cd /home/bharathbg/workspace/ecommerce-application/ecommerce-platform-config/terraform
     terraform destroy -var-file=staging.tfvars
+
+*Correct order of full cleanup*
+
+    terraform destroy -target=google_redis_instance.cache -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_sql_database_instance.postgres -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_instance.mongodb -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_service_networking_connection.private_vpc_connection -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_global_address.private_ip_address -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_subnetwork.gke_subnet -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_subnetwork.app_subnet -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_firewall.internal -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_firewall.ssh -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_firewall.mongodb -var-file=staging.tfvars -auto-approve
+    terraform destroy -target=google_compute_network.vpc -var-file=staging.tfvars -auto-approve
+    terraform destroy -var-file=staging.tfvars -auto-approve
